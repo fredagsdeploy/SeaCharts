@@ -6,6 +6,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -13,7 +21,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 
 class SimpleRenderer(private val palette: Palette = S52DayPalette.value) {
-    fun render(drawScope: DrawScope, viewport: Viewport, collections: List<FeatureCollection>) {
+    fun render(drawScope: DrawScope, viewport: Viewport, collections: List<FeatureCollection>, text: androidx.compose.ui.text.TextMeasurer) {
         // Z-order: water background -> polygons (caution etc.) -> lines (coastline) -> points (buoys, beacons)
 
         with(drawScope) {
@@ -105,9 +113,41 @@ class SimpleRenderer(private val palette: Palette = S52DayPalette.value) {
                         "TOPMAR" -> palette.topmark
                         else -> palette.navAidMagenta
                     }
-                    points.forEach { c ->
-                        val (sx, sy) = viewport.geoToScreen(c[0], c[1])
-                        drawCircle(color = color, radius = 4f, center = Offset(sx, sy))
+                    if (fc.name == "SOUNDG") {
+                        // Render depth numbers instead of dots
+                        val style = TextStyle(
+                            color = Color(0xFF111111),
+                            fontSize = ((12.0 + (viewport.zoom - 8.0) * 1.1).coerceAtLeast(10.0)).sp,
+                            fontFamily = FontFamily.SansSerif,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center
+                        )
+                        // Prefer Z from coordinates if available; fallback to VALSOU in properties
+                        val values = valueList(feature.properties["VALSOU"]) // per-point or single value
+                        val layoutCache = mutableMapOf<String, androidx.compose.ui.text.TextLayoutResult>()
+                        points.forEachIndexed { idx, c ->
+                            val zFromCoord: Double? = if (c.size >= 3) c[2] else null
+                            val value = zFromCoord ?: when {
+                                values == null -> null
+                                values.size == 1 -> values[0]
+                                idx < values.size -> values[idx]
+                                else -> null
+                            }
+                            val textStr = value?.let { formatDepth(it) }
+                            if (textStr != null) {
+                                val layout = layoutCache.getOrPut(textStr) { text.measure(AnnotatedString(textStr), style) }
+                                val (sx, sy) = viewport.geoToScreen(c[0], c[1])
+                                val topLeft = Offset(sx - layout.size.width / 2f, sy - layout.size.height / 2f)
+                                // Draw halo then main using precomputed layout
+                                drawText(layout, color = Color.White, topLeft = topLeft + Offset(1f, 1f))
+                                drawText(layout, color = style.color, topLeft = topLeft)
+                            }
+                        }
+                    } else {
+                        points.forEach { c ->
+                            val (sx, sy) = viewport.geoToScreen(c[0], c[1])
+                            drawCircle(color = color, radius = 4f, center = Offset(sx, sy))
+                        }
                     }
                 }
             }
@@ -119,6 +159,22 @@ class SimpleRenderer(private val palette: Palette = S52DayPalette.value) {
         is JsonObject -> null
         null -> null
         else -> element.jsonPrimitive.content
+    }
+
+    private fun formatDepth(meters: Double): String {
+        val rounded = kotlin.math.round(meters * 10.0) / 10.0
+        return if (kotlin.math.abs(rounded - rounded.toInt()) < 0.0001) {
+            rounded.toInt().toString()
+        } else {
+            String.format("%.1f", rounded)
+        }
+    }
+
+    private fun valueList(element: JsonElement?): List<Double>? = when (element) {
+        is JsonArray -> element.mapNotNull { runCatching { it.jsonPrimitive.content.toDouble() }.getOrNull() }
+            .takeIf { it.isNotEmpty() }
+        null -> null
+        else -> runCatching { element.jsonPrimitive.content.toDouble() }.getOrNull()?.let { listOf(it) }
     }
 }
 

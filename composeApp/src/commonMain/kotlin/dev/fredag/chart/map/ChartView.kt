@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 import kotlin.math.ln
 import kotlin.math.pow
+import androidx.compose.ui.text.rememberTextMeasurer
 
 data class ChartState(
     val renderer: SimpleRenderer = SimpleRenderer(S52DayPalette.value),
@@ -34,12 +35,13 @@ fun ChartView(modifier: Modifier = Modifier) {
     val state = remember { ChartState() }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var fitted by remember { mutableStateOf(false) }
+    val textMeasurer = rememberTextMeasurer()
 
     // Load all layers from resources (bundled charts)
     LaunchedEffect(Unit) {
         suspend fun readFirstExisting(vararg paths: String): String? {
             for (p in paths) {
-                val res = runCatching { withContext(Dispatchers.Default) { readResourceText(p) } }
+                val res = runCatching { readResourceText(p) }
                 if (res.isSuccess) return res.getOrNull()
             }
             return null
@@ -166,7 +168,7 @@ fun ChartView(modifier: Modifier = Modifier) {
     ) {
         val size: IntSize = IntSize(size.width.toInt(), size.height.toInt())
         val vp = state.viewport.value.copy(widthPx = size.width.toFloat(), heightPx = size.height.toFloat())
-        state.renderer.render(this, vp, state.collections.value)
+        state.renderer.render(this, vp, state.collections.value, textMeasurer)
     }
 }
 
