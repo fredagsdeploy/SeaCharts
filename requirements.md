@@ -7,6 +7,7 @@ This document tracks requirements. Update it whenever scope changes. Read before
 - Load S-57-derived GeoJSON files from `charts/` directory.
 - Assume CRS84 (lon/lat) input; project to Web Mercator for rendering.
 - Pan/zoom interactive map in Compose Multiplatform (Android + Desktop).
+  - UI overlays (e.g., scale bar) must respect platform safe areas using `windowInsetsPadding(WindowInsets.safeDrawing)`.
 - Render baseline layers with correct z-order:
   - Coastline `COALNE` (lines)
   - Administrative/caution areas like `ADMARE`, `CTNARE` (polygons)
@@ -19,6 +20,7 @@ This document tracks requirements. Update it whenever scope changes. Read before
 - Spatial index per layer (R-tree) and per-zoom tile cache
 - Geometry simplification by screen tolerance per zoom
 - Performance: aim for smooth interaction (~60 FPS) on desktop and mid-range Android
+ - UI overlay elements must not intercept gestures intended for the map; map gestures must remain responsive under overlays.
 
 ## Non-functional
 

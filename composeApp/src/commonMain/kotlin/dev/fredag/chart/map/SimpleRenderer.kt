@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
+import kotlin.math.pow
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -46,6 +47,7 @@ class SimpleRenderer(
                         else -> return@forEach
                     }
                     if (!Lod.isVisible(feature.properties, scale)) return@forEach
+                    if (!geometryVisibleOnScreen(feature.geometry, viewport, paddingPx = 32f)) return@forEach
                     if (fc.name == "DEPARE") {
                         val col = depthFillColor(feature)
                         val mean = depthMean(feature)
@@ -118,6 +120,7 @@ class SimpleRenderer(
                         else -> return@forEach
                     }
                     if (!Lod.isVisible(feature.properties, scale)) return@forEach
+                    if (!geometryVisibleOnScreen(feature.geometry, viewport, paddingPx = 16f)) return@forEach
                     val isRectrc = fc.name == "RECTRC"
                     val color = when (fc.name) {
                         "COALNE" -> palette.coastline
@@ -151,6 +154,11 @@ class SimpleRenderer(
                         else -> return@forEach
                     }
                     if (!Lod.isVisible(feature.properties, scale)) return@forEach
+                    // quick reject when all points are offscreen
+                    if (points.none { p ->
+                            val (sx, sy) = viewport.geoToScreen(p[0], p[1])
+                            sx >= -16 && sy >= -16 && sx <= viewport.widthPx + 16 && sy <= viewport.heightPx + 16
+                        }) return@forEach
                     val color = when (fc.name) {
                         "BOYLAT" -> when (firstString(feature.properties["CATLAM"])) {
                             // IALA A: 1=Port (red), 2=Starboard (green)
@@ -174,6 +182,10 @@ class SimpleRenderer(
                         // Prefer Z from coordinates if available; fallback to VALSOU in properties
                         val values = valueList(feature.properties["VALSOU"]) // per-point or single value
                         val layoutCache = mutableMapOf<String, androidx.compose.ui.text.TextLayoutResult>()
+                        // Zoom-adaptive grid clustering: keep shallowest per cell
+                        data class DepthLabel(val sx: Float, val sy: Float, val meters: Double, val textStr: String)
+                        val cellSize = adaptiveCellSize(viewport.zoom, base = 48f, min = 12f, max = 96f)
+                        val bestByCell = mutableMapOf<Long, DepthLabel>()
                         points.forEachIndexed { idx, c ->
                             val zFromCoord: Double? = if (c.size >= 3) c[2] else null
                             val value = zFromCoord ?: when {
@@ -182,15 +194,25 @@ class SimpleRenderer(
                                 idx < values.size -> values[idx]
                                 else -> null
                             }
-                            val textStr = value?.let { formatDepth(it) }
-                            if (textStr != null) {
-                                val layout = layoutCache.getOrPut(textStr) { text.measure(AnnotatedString(textStr), style) }
+                            if (value != null) {
                                 val (sx, sy) = viewport.geoToScreen(c[0], c[1])
-                                val topLeft = Offset(sx - layout.size.width / 2f, sy - layout.size.height / 2f)
-                                // Draw halo then main using precomputed layout
-                                drawText(layout, color = Color.White, topLeft = topLeft + Offset(1f, 1f))
-                                drawText(layout, color = style.color, topLeft = topLeft)
+                                val key = gridKey(sx, sy, cellSize)
+                                val existing = bestByCell[key]
+                                // choose the most shallow (minimum) value
+                                if (existing == null || value < existing.meters) {
+                                    val lbl = formatDepth(value)
+                                    bestByCell[key] = DepthLabel(sx, sy, value, lbl)
+                                }
                             }
+                        }
+                        // Budget: cap by screen area to avoid overload
+                        val screenArea = viewport.widthPx * viewport.heightPx
+                        val budget = (screenArea / (150f * 150f)).toInt().coerceIn(80, 800)
+                        bestByCell.values.sortedBy { it.meters }.take(budget).forEach { lbl ->
+                            val layout = layoutCache.getOrPut(lbl.textStr) { text.measure(AnnotatedString(lbl.textStr), style) }
+                            val topLeft = Offset(lbl.sx - layout.size.width / 2f, lbl.sy - layout.size.height / 2f)
+                            drawText(layout, color = Color.White, topLeft = topLeft + Offset(1f, 1f))
+                            drawText(layout, color = style.color, topLeft = topLeft)
                         }
                     } else {
                         points.forEach { c ->
@@ -211,18 +233,35 @@ class SimpleRenderer(
                     textAlign = TextAlign.Center
                 )
                 val layoutCache = mutableMapOf<String, androidx.compose.ui.text.TextLayoutResult>()
+                val cellSize = adaptiveCellSize(viewport.zoom, base = 140f, min = 32f, max = 260f)
+                data class NameLabel(val name: String, val sx: Float, val sy: Float, val scamin: Int)
+                val bestByCell = mutableMapOf<Long, NameLabel>()
                 collections.forEach { fc ->
                     fc.features.forEach { feature ->
                         if (!Lod.isVisible(feature.properties, scale)) return@forEach
+                        if (!geometryVisibleOnScreen(feature.geometry, viewport, paddingPx = 24f)) return@forEach
                         val name = firstString(feature.properties["OBJNAM"])?.trim()?.takeIf { it.isNotEmpty() }
                             ?: return@forEach
                         val pos = labelPosition(feature.geometry) ?: return@forEach
                         val (sx, sy) = viewport.geoToScreen(pos.first, pos.second)
-                        val layout = layoutCache.getOrPut(name) { text.measure(AnnotatedString(name), labelStyle) }
-                        val topLeft = Offset(sx - layout.size.width / 2f, sy - layout.size.height / 2f)
-                        drawText(layout, color = Color.White, topLeft = topLeft + Offset(1f, 1f))
-                        drawText(layout, color = labelStyle.color, topLeft = topLeft)
+                        val key = gridKey(sx, sy, cellSize)
+                        val existing = bestByCell[key]
+                        val scamin = feature.properties["SCAMIN"]?.jsonPrimitive?.content?.toIntOrNull() ?: Int.MAX_VALUE
+                        // Prefer labels with smaller SCAMIN (more important), tie-break by longer name
+                        if (existing == null || scamin < existing.scamin || (scamin == existing.scamin && name.length > existing.name.length)) {
+                            bestByCell[key] = NameLabel(name, sx, sy, scamin)
+                        }
                     }
+                }
+                val screenArea = viewport.widthPx * viewport.heightPx
+                val budget = (screenArea / (260f * 260f)).toInt().coerceIn(40, 400)
+                bestByCell.values.sortedWith(compareBy<NameLabel> { it.scamin }.thenByDescending { it.name.length })
+                    .take(budget)
+                    .forEach { lbl ->
+                    val layout = layoutCache.getOrPut(lbl.name) { text.measure(AnnotatedString(lbl.name), labelStyle) }
+                    val topLeft = Offset(lbl.sx - layout.size.width / 2f, lbl.sy - layout.size.height / 2f)
+                    drawText(layout, color = Color.White, topLeft = topLeft + Offset(1f, 1f))
+                    drawText(layout, color = labelStyle.color, topLeft = topLeft)
                 }
             }
         }
@@ -312,6 +351,34 @@ class SimpleRenderer(
         cx /= (6.0 * a)
         cy /= (6.0 * a)
         return cx to cy
+    }
+
+    private fun gridKey(sx: Float, sy: Float, cell: Float): Long {
+        val gx = kotlin.math.floor(sx / cell).toInt()
+        val gy = kotlin.math.floor(sy / cell).toInt()
+        return (gx.toLong() shl 32) or (gy.toLong() and 0xffffffff)
+    }
+
+    private fun adaptiveCellSize(zoom: Double, base: Float, min: Float, max: Float): Float {
+        // Smaller cells when zoomed in, larger when zoomed out
+        val factor = (2.0).pow(9.0 - zoom).toFloat() // at z=9 => 1x, z=13 => ~1/16, z=5 => ~16x
+        return (base * factor).coerceIn(min, max)
+    }
+
+    private fun geometryVisibleOnScreen(geometry: Geometry?, viewport: Viewport, paddingPx: Float): Boolean {
+        fun pointVisible(lon: Double, lat: Double): Boolean {
+            val (sx, sy) = viewport.geoToScreen(lon, lat)
+            return sx >= -paddingPx && sy >= -paddingPx && sx <= viewport.widthPx + paddingPx && sy <= viewport.heightPx + paddingPx
+        }
+        return when (geometry) {
+            is Point -> pointVisible(geometry.coordinates[0], geometry.coordinates[1])
+            is MultiPoint -> geometry.coordinates.any { pointVisible(it[0], it[1]) }
+            is LineString -> geometry.coordinates.any { pointVisible(it[0], it[1]) }
+            is MultiLineString -> geometry.coordinates.flatten().any { pointVisible(it[0], it[1]) }
+            is Polygon -> geometry.coordinates.firstOrNull()?.any { pointVisible(it[0], it[1]) } ?: false
+            is MultiPolygon -> geometry.coordinates.firstOrNull()?.firstOrNull()?.any { pointVisible(it[0], it[1]) } ?: false
+            else -> true
+        }
     }
 }
 

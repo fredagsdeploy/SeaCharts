@@ -11,3 +11,12 @@ This is a Kotlin Multiplatform project targeting Android, Desktop (JVM).
 
 
 Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)…
+
+
+
+
+Run the project on Android:
+
+```bash
+./gradlew installDebug && adb shell am start -n dev.fredag.chart/dev.fredag.chart.MainActivity
+```

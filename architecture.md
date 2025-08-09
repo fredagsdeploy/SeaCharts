@@ -7,7 +7,7 @@ This document tracks the application architecture for the SeaCharts renderer. It
 ```mermaid
 graph TD
   subgraph "App Layers"
-    UI[Compose UI]
+    UI[Compose UI\n+    - Map Canvas\n+    - Safe-inset Overlay (Scale Bar)]
     VM[MapViewModel / Controller]
     R[Renderer Skia via Compose]
   end
