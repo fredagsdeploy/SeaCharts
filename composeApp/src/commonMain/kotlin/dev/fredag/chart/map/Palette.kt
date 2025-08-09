@@ -1,0 +1,30 @@
+package dev.fredag.chart.map
+
+import androidx.compose.ui.graphics.Color
+
+data class Palette(
+    val waterArea: Color,
+    val coastline: Color,
+    val landArea: Color,
+    val cautionArea: Color,
+    val lineDefault: Color,
+    val navAidMagenta: Color,
+    val buoyRed: Color,
+    val buoyGreen: Color,
+)
+
+object S52DayPalette {
+    // S-52-inspired day palette (approximate hexes)
+    val value = Palette(
+        waterArea = Color(0xFFCFE8FF),   // light water blue
+        coastline = Color(0xFF1E4F8A),   // deep coastline blue
+        landArea = Color(0xFFFFF7D6),    // light land tint (paper-like)
+        cautionArea = Color(0x66FFD200), // translucent amber
+        lineDefault = Color(0xFF1E4F8A), // default line
+        navAidMagenta = Color(0xFFFF00FF), // aids magenta
+        buoyRed = Color(0xFFFF3B30),
+        buoyGreen = Color(0xFF34C759),
+    )
+}
+
+

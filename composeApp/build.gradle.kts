@@ -8,6 +8,7 @@ plugins {
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.composeHotReload)
+    alias(libs.plugins.serialization)
 }
 
 kotlin {
@@ -21,6 +22,9 @@ kotlin {
     jvm()
     
     sourceSets {
+        val commonMain by getting {
+            resources.srcDir(rootProject.file("charts"))
+        }
         androidMain.dependencies {
             implementation(compose.preview)
             implementation(libs.androidx.activity.compose)
@@ -34,6 +38,7 @@ kotlin {
             implementation(compose.components.uiToolingPreview)
             implementation(libs.androidx.lifecycle.viewmodelCompose)
             implementation(libs.androidx.lifecycle.runtimeCompose)
+            implementation(libs.serialization.json)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
@@ -59,6 +64,12 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+    // Include generated charts assets
+    sourceSets {
+        getByName("main") {
+            assets.srcDirs(layout.buildDirectory.dir("generated/androidAssets"))
         }
     }
     buildTypes {
@@ -87,3 +98,16 @@ compose.desktop {
         }
     }
 }
+
+// Copy charts into Android assets at build time
+val copyChartsToAndroidAssets by tasks.registering(Copy::class) {
+    from(rootProject.file("charts"))
+    into(layout.buildDirectory.dir("generated/androidAssets/charts"))
+}
+
+afterEvaluate {
+    tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }
+        .configureEach { dependsOn(copyChartsToAndroidAssets) }
+}
+
+
