@@ -16,11 +16,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import kotlin.math.pow
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonPrimitive
 
 class SimpleRenderer(
     private val palette: Palette = S52DayPalette.value,
@@ -246,7 +241,7 @@ class SimpleRenderer(
                         val (sx, sy) = viewport.geoToScreen(pos.first, pos.second)
                         val key = gridKey(sx, sy, cellSize)
                         val existing = bestByCell[key]
-                        val scamin = feature.properties["SCAMIN"]?.jsonPrimitive?.content?.toIntOrNull() ?: Int.MAX_VALUE
+                        val scamin = intValue(feature.properties["SCAMIN"]) ?: Int.MAX_VALUE
                         // Prefer labels with smaller SCAMIN (more important), tie-break by longer name
                         if (existing == null || scamin < existing.scamin || (scamin == existing.scamin && name.length > existing.name.length)) {
                             bestByCell[key] = NameLabel(name, sx, sy, scamin)
@@ -267,11 +262,13 @@ class SimpleRenderer(
         }
     }
 
-    private fun firstString(element: JsonElement?): String? = when (element) {
-        is JsonArray -> element.firstOrNull()?.jsonPrimitive?.content
-        is JsonObject -> null
+    private fun firstString(element: Any?): String? = when (element) {
         null -> null
-        else -> element.jsonPrimitive.content
+        is String -> element
+        is Number -> element.toString()
+        is List<*> -> element.firstOrNull()?.let { firstString(it) }
+        is Map<*, *> -> null
+        else -> element.toString()
     }
 
     private fun formatDepth(meters: Double): String {
@@ -283,11 +280,24 @@ class SimpleRenderer(
         }
     }
 
-    private fun valueList(element: JsonElement?): List<Double>? = when (element) {
-        is JsonArray -> element.mapNotNull { runCatching { it.jsonPrimitive.content.toDouble() }.getOrNull() }
-            .takeIf { it.isNotEmpty() }
+    private fun valueList(element: Any?): List<Double>? = when (element) {
         null -> null
-        else -> runCatching { element.jsonPrimitive.content.toDouble() }.getOrNull()?.let { listOf(it) }
+        is Number -> listOf(element.toDouble())
+        is String -> element.toDoubleOrNull()?.let { listOf(it) }
+        is List<*> -> element.mapNotNull {
+            when (it) {
+                is Number -> it.toDouble()
+                is String -> it.toDoubleOrNull()
+                else -> null
+            }
+        }.takeIf { it.isNotEmpty() }
+        else -> null
+    }
+
+    private fun intValue(value: Any?): Int? = when (value) {
+        is Number -> value.toInt()
+        is String -> value.toIntOrNull()
+        else -> null
     }
 
     private fun depthFillColor(feature: Feature): Color {

@@ -4,7 +4,7 @@ This document tracks requirements. Update it whenever scope changes. Read before
 
 ## MVP (Iteration 1)
 
-- Load S-57-derived GeoJSON files from `charts/` directory.
+- Load S-57-derived GeoPackage (`.gpkg`) files from `charts/` directory. (GeoJSON support retained for legacy.)
 - Assume CRS84 (lon/lat) input; project to Web Mercator for rendering.
 - Pan/zoom interactive map in Compose Multiplatform (Android + Desktop).
   - UI overlays (e.g., scale bar) must respect platform safe areas using `windowInsetsPadding(WindowInsets.safeDrawing)`.

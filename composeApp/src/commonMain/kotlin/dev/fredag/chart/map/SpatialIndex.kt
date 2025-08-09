@@ -1,7 +1,6 @@
 package dev.fredag.chart.map
 
 import kotlin.math.floor
-import kotlinx.serialization.json.JsonElement
 
 data class LayerIndex(
     val name: String,

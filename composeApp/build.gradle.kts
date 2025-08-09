@@ -23,13 +23,14 @@ kotlin {
     
     sourceSets {
         val commonMain by getting {
+            // Bundle charts and generated index for desktop/JVM resources
             resources.srcDir(rootProject.file("charts"))
-            // Add generated charts index to resources
             resources.srcDir(layout.buildDirectory.dir("generated/chartsIndex"))
         }
         androidMain.dependencies {
             implementation(compose.preview)
             implementation(libs.androidx.activity.compose)
+            implementation("mil.nga.geopackage:geopackage-android:6.7.4")
         }
         commonMain.dependencies {
             implementation(compose.runtime)
@@ -40,7 +41,6 @@ kotlin {
             implementation(compose.components.uiToolingPreview)
             implementation(libs.androidx.lifecycle.viewmodelCompose)
             implementation(libs.androidx.lifecycle.runtimeCompose)
-            implementation(libs.serialization.json)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
@@ -48,6 +48,8 @@ kotlin {
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)
             implementation(libs.kotlinx.coroutinesSwing)
+            implementation("mil.nga.geopackage:geopackage:6.6.5")
+            implementation("org.xerial:sqlite-jdbc:3.46.0.1")
         }
     }
 }
@@ -110,8 +112,9 @@ val generateChartsIndex by tasks.registering {
         val outDir = outputDir.get().asFile
         outDir.mkdirs()
         val outFile = outDir.resolve("charts-index.txt")
-        val names = inputDir.listFiles { file -> file.isFile && file.extension.equals("json", ignoreCase = true) }
-            ?.map { it.name }?.sorted() ?: emptyList()
+        val names = inputDir.listFiles { file ->
+            file.isFile && (file.extension.equals("json", ignoreCase = true) || file.extension.equals("gpkg", ignoreCase = true))
+        }?.map { it.name }?.sorted() ?: emptyList()
         outFile.writeText(names.joinToString("\n"))
     }
 }

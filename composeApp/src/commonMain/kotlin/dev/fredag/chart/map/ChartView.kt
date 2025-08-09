@@ -55,35 +55,30 @@ fun ChartView(modifier: Modifier = Modifier) {
     var fitted by remember { mutableStateOf(false) }
     val textMeasurer = rememberTextMeasurer()
 
-    // Load all layers from resources (bundled charts)
+    // Load data from the first GeoPackage listed; later we can support multiple
     LaunchedEffect(Unit) {
-        suspend fun readFirstExisting(vararg paths: String): String? {
-            for (p in paths) {
-                val res = runCatching { readResourceText(p) }
-                if (res.isSuccess) return res.getOrNull()
-            }
-            return null
+        suspend fun readIndex(): List<String> {
+            val text = runCatching { readResourceText("charts/charts-index.txt") }.getOrNull()
+                ?: runCatching { readResourceText("charts-index.txt") }.getOrNull()
+            return text?.lines()?.map { it.trim() }?.filter { it.endsWith(".gpkg", ignoreCase = true) } ?: emptyList()
         }
-
-        val indexText = readFirstExisting("charts/charts-index.txt", "charts-index.txt")
-        val names: List<String> = indexText?.lines()?.filter { it.isNotBlank() } ?: emptyList()
-        val collections = names.mapNotNull { name ->
-            val text = readFirstExisting("charts/$name", name)
-            if (text == null) {
-                println("Chart resource missing: $name")
-                null
-            } else {
-                runCatching { ChartProvider.parseFeatureCollection(text) }
-                    .onFailure { println("Failed to parse $name: ${it.message}") }
-                    .getOrNull()
+        val names: List<String> = readIndex()
+        val first = names.firstOrNull()
+        if (first == null) {
+            println("No .gpkg listed in charts-index.txt")
+        } else {
+            val ds = openGeoPackage(first)
+            try {
+                // Initial full load to compute bounds; subsequent frames will query per viewport
+                val all = ds.queryCollections(-180.0, -85.0, 180.0, 85.0)
+                state.collections.value = all
+                val idx = all.associate { fc -> fc.name.orEmpty() to LayerIndex(fc.name.orEmpty(), fc.features) }
+                state.indices.value = idx
+            } finally {
+                ds.close()
             }
+            fitted = false
         }
-        println("Loaded collections: ${collections.size}")
-        state.collections.value = collections
-        // Build simple grid indices per layer
-        val idx = collections.associate { fc -> fc.name.orEmpty() to LayerIndex(fc.name.orEmpty(), fc.features) }
-        state.indices.value = idx
-        fitted = false
     }
 
     // Fit to bounds when data and size available (first time)
