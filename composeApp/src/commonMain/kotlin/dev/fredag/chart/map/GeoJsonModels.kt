@@ -56,4 +56,22 @@ data class Polygon(
     val coordinates: List<List<List<Double>>>
 ) : Geometry()
 
+@Serializable
+@SerialName("MultiPoint")
+data class MultiPoint(
+    val coordinates: List<List<Double>>
+) : Geometry()
+
+@Serializable
+@SerialName("MultiLineString")
+data class MultiLineString(
+    val coordinates: List<List<List<Double>>>
+) : Geometry()
+
+@Serializable
+@SerialName("MultiPolygon")
+data class MultiPolygon(
+    val coordinates: List<List<List<List<Double>>>>
+) : Geometry()
+
 

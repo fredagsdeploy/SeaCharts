@@ -29,6 +29,7 @@ This document tracks requirements. Update it whenever scope changes. Read before
 ## Nice-to-have (Backlog)
 
 - Full S-52 symbol catalog and conditional symbology
+  - Initial layer-specific styles: `COALNE`, `LNDARE`, `CTNARE`, `SLCONS` (submarine cable/line), `RECTRC` (recommended track) in magenta, `PIPSOL` (pipeline) in brown, `TOPMAR` in black; extend mapping incrementally
 - Safety contour logic for depth-related layers
 - Advanced label placement with collision avoidance and line/polygon labels
 - Incremental/background loading and tile prefetch

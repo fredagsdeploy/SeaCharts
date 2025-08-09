@@ -11,6 +11,12 @@ data class Palette(
     val navAidMagenta: Color,
     val buoyRed: Color,
     val buoyGreen: Color,
+    val slconsLine: Color,
+    val seabedArea: Color,
+    val trackMagenta: Color,
+    val pipelineBrown: Color,
+    val topmark: Color,
+    val trackBlack: Color,
 )
 
 object S52DayPalette {
@@ -24,6 +30,12 @@ object S52DayPalette {
         navAidMagenta = Color(0xFFFF00FF), // aids magenta
         buoyRed = Color(0xFFFF3B30),
         buoyGreen = Color(0xFF34C759),
+        slconsLine = Color(0xFF475569),
+        seabedArea = Color(0xFFB9D8F2),
+        trackMagenta = Color(0xFFFF00FF),
+        pipelineBrown = Color(0xFF8B4513),
+        topmark = Color(0xFF111111),
+        trackBlack = Color(0xFF000000),
     )
 }
 

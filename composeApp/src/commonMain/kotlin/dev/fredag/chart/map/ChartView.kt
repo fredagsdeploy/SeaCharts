@@ -35,7 +35,7 @@ fun ChartView(modifier: Modifier = Modifier) {
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var fitted by remember { mutableStateOf(false) }
 
-    // Load a few layers from resources (bundled charts)
+    // Load all layers from resources (bundled charts)
     LaunchedEffect(Unit) {
         suspend fun readFirstExisting(vararg paths: String): String? {
             for (p in paths) {
@@ -45,13 +45,8 @@ fun ChartView(modifier: Modifier = Modifier) {
             return null
         }
 
-        val names = listOf(
-            "COALNE.json",
-            "LNDARE.json",
-            "BCNSPP.json",
-            "BOYLAT.json",
-            "CTNARE.json",
-        )
+        val indexText = readFirstExisting("charts/charts-index.txt", "charts-index.txt")
+        val names: List<String> = indexText?.lines()?.filter { it.isNotBlank() } ?: emptyList()
         val collections = names.mapNotNull { name ->
             val text = readFirstExisting("charts/$name", name)
             if (text == null) {

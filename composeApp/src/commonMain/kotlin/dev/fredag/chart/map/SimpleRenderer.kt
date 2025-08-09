@@ -20,18 +20,23 @@ class SimpleRenderer(private val palette: Palette = S52DayPalette.value) {
             // Background water
             drawRect(palette.waterArea)
             val scale = viewport.scaleDenominator()
-            // Polygons by collection (draw land and caution areas)
+            // Polygons by collection (draw land, seabed, caution areas)
             collections.forEach { fc ->
                 fc.features.forEach { feature ->
-                    val poly = feature.geometry as? Polygon ?: return@forEach
+                    val geometries: List<List<List<Double>>> = when (val g = feature.geometry) {
+                        is Polygon -> g.coordinates
+                        is MultiPolygon -> g.coordinates.flatten()
+                        else -> return@forEach
+                    }
                     if (!Lod.isVisible(feature.properties, scale)) return@forEach
                     val fillColor: Color = when (fc.name) {
                         "LNDARE" -> palette.landArea
+                        "SBDARE" -> palette.seabedArea
                         "CTNARE" -> palette.cautionArea
                         else -> Color.Transparent
                     }
                     if (fillColor.alpha == 0f) return@forEach
-                    poly.coordinates.forEach { ring ->
+                    geometries.forEach { ring ->
                         val path = Path()
                         ring.firstOrNull()?.let { first ->
                             val (sx, sy) = viewport.geoToScreen(first[0], first[1])
@@ -50,31 +55,45 @@ class SimpleRenderer(private val palette: Palette = S52DayPalette.value) {
             // Lines
             collections.forEach { fc ->
                 fc.features.forEach { feature ->
-                    val line = feature.geometry as? LineString ?: return@forEach
+                    val lines: List<List<Double>> = when (val g = feature.geometry) {
+                        is LineString -> g.coordinates
+                        is MultiLineString -> g.coordinates.flatten()
+                        else -> return@forEach
+                    }
                     if (!Lod.isVisible(feature.properties, scale)) return@forEach
+                    val isRectrc = fc.name == "RECTRC"
                     val color = when (fc.name) {
                         "COALNE" -> palette.coastline
+                        "SLCONS" -> palette.slconsLine
+                        "RECTRC" -> palette.trackBlack
+                        "PIPSOL" -> palette.pipelineBrown
+                        "RTPBCN" -> palette.navAidMagenta
                         else -> palette.lineDefault
                     }
                     val path = Path()
-                    line.coordinates.firstOrNull()?.let { first ->
+                    lines.firstOrNull()?.let { first ->
                         val (sx, sy) = viewport.geoToScreen(first[0], first[1])
                         path.moveTo(sx, sy)
                     }
-                    line.coordinates.drop(1).forEach { coord ->
+                    lines.drop(1).forEach { coord ->
                         val (sx, sy) = viewport.geoToScreen(coord[0], coord[1])
                         path.lineTo(sx, sy)
                     }
-                    drawPath(path = path, color = color, style = Stroke(width = 2f))
+                    val stroke = if (isRectrc) Stroke(width = 2f, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(12f, 8f)))
+                    else Stroke(width = 2f)
+                    drawPath(path = path, color = color, style = stroke)
                 }
             }
 
             // Points
             collections.forEach { fc ->
                 fc.features.forEach { feature ->
-                    val pt = feature.geometry as? Point ?: return@forEach
+                    val points: List<List<Double>> = when (val g = feature.geometry) {
+                        is Point -> listOf(g.coordinates)
+                        is MultiPoint -> g.coordinates
+                        else -> return@forEach
+                    }
                     if (!Lod.isVisible(feature.properties, scale)) return@forEach
-                    val (sx, sy) = viewport.geoToScreen(pt.coordinates[0], pt.coordinates[1])
                     val color = when (fc.name) {
                         "BOYLAT" -> when (firstString(feature.properties["CATLAM"])) {
                             // IALA A: 1=Port (red), 2=Starboard (green)
@@ -83,9 +102,13 @@ class SimpleRenderer(private val palette: Palette = S52DayPalette.value) {
                             else -> palette.navAidMagenta
                         }
                         "BCNSPP" -> palette.navAidMagenta
+                        "TOPMAR" -> palette.topmark
                         else -> palette.navAidMagenta
                     }
-                    drawCircle(color = color, radius = 4f, center = Offset(sx, sy))
+                    points.forEach { c ->
+                        val (sx, sy) = viewport.geoToScreen(c[0], c[1])
+                        drawCircle(color = color, radius = 4f, center = Offset(sx, sy))
+                    }
                 }
             }
         }

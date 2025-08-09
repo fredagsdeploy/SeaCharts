@@ -24,6 +24,8 @@ kotlin {
     sourceSets {
         val commonMain by getting {
             resources.srcDir(rootProject.file("charts"))
+            // Add generated charts index to resources
+            resources.srcDir(layout.buildDirectory.dir("generated/chartsIndex"))
         }
         androidMain.dependencies {
             implementation(compose.preview)
@@ -100,14 +102,33 @@ compose.desktop {
 }
 
 // Copy charts into Android assets at build time
+val generateChartsIndex by tasks.registering {
+    val inputDir = rootProject.file("charts")
+    val outputDir = layout.buildDirectory.dir("generated/chartsIndex")
+    outputs.dir(outputDir)
+    doLast {
+        val outDir = outputDir.get().asFile
+        outDir.mkdirs()
+        val outFile = outDir.resolve("charts-index.txt")
+        val names = inputDir.listFiles { file -> file.isFile && file.extension.equals("json", ignoreCase = true) }
+            ?.map { it.name }?.sorted() ?: emptyList()
+        outFile.writeText(names.joinToString("\n"))
+    }
+}
+
 val copyChartsToAndroidAssets by tasks.registering(Copy::class) {
+    dependsOn(generateChartsIndex)
     from(rootProject.file("charts"))
+    from(layout.buildDirectory.dir("generated/chartsIndex"))
     into(layout.buildDirectory.dir("generated/androidAssets/charts"))
 }
 
 afterEvaluate {
     tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }
         .configureEach { dependsOn(copyChartsToAndroidAssets) }
+    // Ensure index exists for desktop/common resources as well
+    tasks.matching { it.name == "copyNonXmlValueResourcesForCommonMain" }
+        .configureEach { dependsOn(generateChartsIndex) }
 }
 
 

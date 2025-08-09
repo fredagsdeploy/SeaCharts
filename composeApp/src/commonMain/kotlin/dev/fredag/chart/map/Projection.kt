@@ -128,8 +128,11 @@ fun computeBounds(collections: List<FeatureCollection>): Quadruple<Double, Doubl
         fc.features.forEach { f ->
             when (val g = f.geometry) {
                 is Point -> update(g.coordinates[0], g.coordinates[1])
+                is MultiPoint -> g.coordinates.forEach { c -> update(c[0], c[1]) }
                 is LineString -> g.coordinates.forEach { c -> update(c[0], c[1]) }
+                is MultiLineString -> g.coordinates.flatten().forEach { c -> update(c[0], c[1]) }
                 is Polygon -> g.coordinates.forEach { ring -> ring.forEach { c -> update(c[0], c[1]) } }
+                is MultiPolygon -> g.coordinates.flatten().forEach { ring -> ring.forEach { c -> update(c[0], c[1]) } }
                 null -> {}
             }
         }
