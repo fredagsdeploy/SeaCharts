@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -20,7 +21,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 
-class SimpleRenderer(private val palette: Palette = S52DayPalette.value) {
+class SimpleRenderer(
+    private val palette: Palette = S52DayPalette.value,
+    private val depthSettings: DepthSettings = DepthSettings()
+) {
     fun render(drawScope: DrawScope, viewport: Viewport, collections: List<FeatureCollection>, text: androidx.compose.ui.text.TextMeasurer) {
         // Z-order: water background -> polygons (caution etc.) -> lines (coastline) -> points (buoys, beacons)
 
@@ -29,6 +33,11 @@ class SimpleRenderer(private val palette: Palette = S52DayPalette.value) {
             drawRect(palette.waterArea)
             val scale = viewport.scaleDenominator()
             // Polygons by collection (draw land, seabed, caution areas)
+            // DEPARE requires ordered painting: deepest first, shallow last
+            data class DepareGeom(val meanDepth: Double, val color: Color, val rings: List<List<List<Double>>>)
+            data class FillGeom(val color: Color, val rings: List<List<List<Double>>>)
+            val depareToDraw = mutableListOf<DepareGeom>()
+            val landToDraw = mutableListOf<FillGeom>()
             collections.forEach { fc ->
                 fc.features.forEach { feature ->
                     val geometries: List<List<List<Double>>> = when (val g = feature.geometry) {
@@ -37,26 +46,66 @@ class SimpleRenderer(private val palette: Palette = S52DayPalette.value) {
                         else -> return@forEach
                     }
                     if (!Lod.isVisible(feature.properties, scale)) return@forEach
-                    val fillColor: Color = when (fc.name) {
-                        "LNDARE" -> palette.landArea
-                        "SBDARE" -> palette.seabedArea
-                        "CTNARE" -> palette.cautionArea
-                        else -> Color.Transparent
-                    }
-                    if (fillColor.alpha == 0f) return@forEach
-                    geometries.forEach { ring ->
-                        val path = Path()
-                        ring.firstOrNull()?.let { first ->
-                            val (sx, sy) = viewport.geoToScreen(first[0], first[1])
-                            path.moveTo(sx, sy)
+                    if (fc.name == "DEPARE") {
+                        val col = depthFillColor(feature)
+                        val mean = depthMean(feature)
+                        depareToDraw += DepareGeom(mean, col, geometries)
+                    } else if (fc.name == "LNDARE") {
+                        landToDraw += FillGeom(palette.landArea, geometries)
+                    } else {
+                        val fillColor: Color = when (fc.name) {
+                            "SBDARE" -> palette.seabedArea
+                            "CTNARE" -> palette.cautionArea
+                            else -> Color.Transparent
                         }
-                        ring.drop(1).forEach { coord ->
-                            val (sx, sy) = viewport.geoToScreen(coord[0], coord[1])
-                            path.lineTo(sx, sy)
+                        if (fillColor.alpha == 0f) return@forEach
+                        geometries.forEach { ring ->
+                            val path = Path().apply { fillType = PathFillType.EvenOdd }
+                            ring.firstOrNull()?.let { first ->
+                                val (sx, sy) = viewport.geoToScreen(first[0], first[1])
+                                path.moveTo(sx, sy)
+                            }
+                            ring.drop(1).forEach { coord ->
+                                val (sx, sy) = viewport.geoToScreen(coord[0], coord[1])
+                                path.lineTo(sx, sy)
+                            }
+                            path.close()
+                            drawPath(path = path, color = fillColor, style = Fill)
                         }
-                        path.close()
-                        drawPath(path = path, color = fillColor, style = Fill)
                     }
+                }
+            }
+            // Paint DEPARE deepest -> shallowest to ensure shallow overlays deep
+            depareToDraw.sortedByDescending { it.meanDepth }.forEach { item ->
+                item.rings.forEach { ring ->
+                    val path = Path().apply { fillType = PathFillType.EvenOdd }
+                    ring.firstOrNull()?.let { first ->
+                        val (sx, sy) = viewport.geoToScreen(first[0], first[1])
+                        path.moveTo(sx, sy)
+                    }
+                    ring.drop(1).forEach { coord ->
+                        val (sx, sy) = viewport.geoToScreen(coord[0], coord[1])
+                        path.lineTo(sx, sy)
+                    }
+                    path.close()
+                    drawPath(path = path, color = item.color, style = Fill)
+                }
+            }
+
+            // Finally draw land on top
+            landToDraw.forEach { item ->
+                item.rings.forEach { ring ->
+                    val path = Path().apply { fillType = PathFillType.EvenOdd }
+                    ring.firstOrNull()?.let { first ->
+                        val (sx, sy) = viewport.geoToScreen(first[0], first[1])
+                        path.moveTo(sx, sy)
+                    }
+                    ring.drop(1).forEach { coord ->
+                        val (sx, sy) = viewport.geoToScreen(coord[0], coord[1])
+                        path.lineTo(sx, sy)
+                    }
+                    path.close()
+                    drawPath(path = path, color = item.color, style = Fill)
                 }
             }
 
@@ -151,6 +200,31 @@ class SimpleRenderer(private val palette: Palette = S52DayPalette.value) {
                     }
                 }
             }
+
+            // Names (OBJNAM)
+            run {
+                val labelStyle = TextStyle(
+                    color = Color(0xFF0D0D0D),
+                    fontSize = ((12.0 + (viewport.zoom - 8.0) * 0.9).coerceAtLeast(9.0)).sp,
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center
+                )
+                val layoutCache = mutableMapOf<String, androidx.compose.ui.text.TextLayoutResult>()
+                collections.forEach { fc ->
+                    fc.features.forEach { feature ->
+                        if (!Lod.isVisible(feature.properties, scale)) return@forEach
+                        val name = firstString(feature.properties["OBJNAM"])?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: return@forEach
+                        val pos = labelPosition(feature.geometry) ?: return@forEach
+                        val (sx, sy) = viewport.geoToScreen(pos.first, pos.second)
+                        val layout = layoutCache.getOrPut(name) { text.measure(AnnotatedString(name), labelStyle) }
+                        val topLeft = Offset(sx - layout.size.width / 2f, sy - layout.size.height / 2f)
+                        drawText(layout, color = Color.White, topLeft = topLeft + Offset(1f, 1f))
+                        drawText(layout, color = labelStyle.color, topLeft = topLeft)
+                    }
+                }
+            }
         }
     }
 
@@ -175,6 +249,69 @@ class SimpleRenderer(private val palette: Palette = S52DayPalette.value) {
             .takeIf { it.isNotEmpty() }
         null -> null
         else -> runCatching { element.jsonPrimitive.content.toDouble() }.getOrNull()?.let { listOf(it) }
+    }
+
+    private fun depthFillColor(feature: Feature): Color {
+        val shallow = depthSettings.shallowContourMeters
+        val safety = depthSettings.safetyContourMeters
+        val deep = depthSettings.deepContourMeters
+        // DEPARE typically has DRVAL1 (lower bound) and DRVAL2 (upper bound)
+        val drval1 = firstString(feature.properties["DRVAL1"])?.toDoubleOrNull()
+        val drval2 = firstString(feature.properties["DRVAL2"])?.toDoubleOrNull()
+        val lower = drval1 ?: 0.0
+        val upper = drval2 ?: lower
+        val mean = (lower + upper) / 2.0
+        return when {
+            mean <= shallow -> palette.depthShallow
+            mean <= safety -> palette.depthSafe
+            mean <= deep -> palette.depthDeeper
+            else -> palette.depthDeepest
+        }
+    }
+
+    private fun depthMean(feature: Feature): Double {
+        val drval1 = firstString(feature.properties["DRVAL1"])?.toDoubleOrNull()
+        val drval2 = firstString(feature.properties["DRVAL2"])?.toDoubleOrNull()
+        val lower = drval1 ?: 0.0
+        val upper = drval2 ?: lower
+        return (lower + upper) / 2.0
+    }
+
+    private fun labelPosition(geometry: Geometry?): Pair<Double, Double>? = when (geometry) {
+        is Point -> geometry.coordinates[0] to geometry.coordinates[1]
+        is MultiPoint -> geometry.coordinates.firstOrNull()?.let { it[0] to it[1] }
+        is LineString -> geometry.coordinates.midpointLonLat()
+        is MultiLineString -> geometry.coordinates.flatten().midpointLonLat()
+        is Polygon -> geometry.coordinates.firstOrNull()?.centroidLonLat()
+        is MultiPolygon -> geometry.coordinates.firstOrNull()?.firstOrNull()?.centroidLonLat()
+        else -> null
+    }
+
+    private fun List<List<Double>>.midpointLonLat(): Pair<Double, Double>? {
+        if (isEmpty()) return null
+        val idx = this.size / 2
+        val c = this[idx]
+        return c[0] to c[1]
+    }
+
+    private fun List<List<Double>>.centroidLonLat(): Pair<Double, Double>? {
+        if (isEmpty()) return null
+        var a = 0.0
+        var cx = 0.0
+        var cy = 0.0
+        for (i in indices) {
+            val (x0, y0) = this[i]
+            val (x1, y1) = this[(i + 1) % size]
+            val cross = x0 * y1 - x1 * y0
+            a += cross
+            cx += (x0 + x1) * cross
+            cy += (y0 + y1) * cross
+        }
+        if (a == 0.0) return this.midpointLonLat()
+        a *= 0.5
+        cx /= (6.0 * a)
+        cy /= (6.0 * a)
+        return cx to cy
     }
 }
 
