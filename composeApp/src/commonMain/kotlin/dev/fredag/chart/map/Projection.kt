@@ -1,5 +1,6 @@
 package dev.fredag.chart.map
 
+import mil.nga.geopackage.BoundingBox
 import kotlin.math.*
 
 interface Projection {
@@ -107,6 +108,13 @@ data class Viewport(
         val metersPerPixelAtEquator = 156543.03392804097
         val mpp = metersPerPixelAtEquator * cos(centerLat * PI / 180.0) / 2.0.pow(zoom)
         return mpp / 0.00028
+    }
+
+    fun boundingBox(): BoundingBox {
+        val (minLon, minLat) = screenToGeo(0f, 0f)
+        val (maxLon, maxLat) = screenToGeo(widthPx, heightPx)
+
+        return BoundingBox(minLon, minLat, maxLon, maxLat)
     }
 }
 

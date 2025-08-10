@@ -19,7 +19,7 @@ graph TD
     LAB[Label Placement]
     TILE[Tiling & Level-of-Detail]
     RTree[Spatial Index]
-    SIMP[Geometry Simplification]
+    SIMP[Geometry Simplification\n(RDP over mil.nga.sf.Point)]
   end
 
   subgraph "Data"

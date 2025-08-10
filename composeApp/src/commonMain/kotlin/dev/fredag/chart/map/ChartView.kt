@@ -37,6 +37,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.ui.draw.drawWithCache
 import mil.nga.geopackage.GeoPackage
 
 data class ChartState(
@@ -102,6 +103,7 @@ fun ChartView(modifier: Modifier = Modifier) {
     Box(modifier = modifier.fillMaxSize()) {
     Canvas(modifier = Modifier
         .fillMaxSize()
+        // .drawWithCache()
         .onSizeChanged { canvasSize = it }
         .pointerInput("transform") {
         detectTransformGestures { centroid, pan, zoomChange, _ ->

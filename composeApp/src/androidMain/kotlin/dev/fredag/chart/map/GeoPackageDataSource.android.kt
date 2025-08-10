@@ -24,5 +24,3 @@ actual suspend fun openGeoPackage(resourcePath: String): GeoPackage {
     }
     return manager.open(dbName)
 }
-
-
