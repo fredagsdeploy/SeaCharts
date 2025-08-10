@@ -47,9 +47,9 @@ object S52DayPalette {
         topmark = Color(0xFF111111),
         trackBlack = Color(0xFF000000),
         // Inverted scale: shallower = darker blue, deepest = white
-        depthShallow = Color(0xFF1F5FAF), // darkest for shallow
-        depthSafe    = Color(0xFF3D8AD8), // dark-mid
-        depthDeeper  = Color(0xFF86C4FF), // light-mid
+        depthShallow = Color(0xFF3D8AD8), // darkest for shallow
+        depthSafe    = Color(0xFF86C4FF), // dark-mid
+        depthDeeper  = Color(0xFFFFFFFF), // light-mid
         depthDeepest = Color(0xFFFFFFFF), // deepest = white
     )
 }

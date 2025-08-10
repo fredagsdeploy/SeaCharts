@@ -30,7 +30,6 @@ kotlin {
         androidMain.dependencies {
             implementation(compose.preview)
             implementation(libs.androidx.activity.compose)
-            implementation(libs.geopackage.android)
         }
         commonMain.dependencies {
             implementation(compose.runtime)
@@ -41,6 +40,7 @@ kotlin {
             implementation(compose.components.uiToolingPreview)
             implementation(libs.androidx.lifecycle.viewmodelCompose)
             implementation(libs.androidx.lifecycle.runtimeCompose)
+            implementation(libs.geopackage.android)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
@@ -48,7 +48,6 @@ kotlin {
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)
             implementation(libs.kotlinx.coroutinesSwing)
-            implementation(libs.geopackage)
             implementation(libs.sqlite.jdbc)
         }
     }

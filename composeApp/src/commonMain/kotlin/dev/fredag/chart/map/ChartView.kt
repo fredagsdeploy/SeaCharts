@@ -37,11 +37,11 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
+import mil.nga.geopackage.GeoPackage
 
 data class ChartState(
     val renderer: SimpleRenderer = SimpleRenderer(S52DayPalette.value),
-    val collections: MutableState<List<FeatureCollection>> = mutableStateOf(emptyList()),
-    val indices: MutableState<Map<String, LayerIndex>> = mutableStateOf(emptyMap()),
+    var geopackage: MutableState<GeoPackage?> = mutableStateOf(null),
     val viewport: MutableState<Viewport> = mutableStateOf(
         Viewport(centerLon = 12.9, centerLat = 58.6, zoom = 9.5, widthPx = 0f, heightPx = 0f)
     )
@@ -68,40 +68,34 @@ fun ChartView(modifier: Modifier = Modifier) {
             println("No .gpkg listed in charts-index.txt")
         } else {
             val ds = openGeoPackage(first)
-            try {
-                // Initial full load to compute bounds; subsequent frames will query per viewport
-                val all = ds.queryCollections(-180.0, -85.0, 180.0, 85.0)
-                state.collections.value = all
-                val idx = all.associate { fc -> fc.name.orEmpty() to LayerIndex(fc.name.orEmpty(), fc.features) }
-                state.indices.value = idx
-            } finally {
-                ds.close()
-            }
+            state.geopackage.value = ds
+
+
+            println(ds.featureTables)
+
             fitted = false
         }
     }
 
     // Fit to bounds when data and size available (first time)
-    LaunchedEffect(state.collections.value, canvasSize.width, canvasSize.height) {
-        val cols = state.collections.value
-        if (!fitted && cols.isNotEmpty() && canvasSize.width > 0 && canvasSize.height > 0) {
-            val bbox = computeBounds(cols)
-            if (bbox != null) {
-                val (minLon, minLat, maxLon, maxLat) = bbox
-                val target = computeFitViewport(
-                    minLon, minLat, maxLon, maxLat,
-                    canvasSize.width.toFloat(), canvasSize.height.toFloat(),
-                    paddingPx = 24f
-                )
-                state.viewport.value = state.viewport.value.copy(
-                    centerLon = target.first,
-                    centerLat = target.second,
-                    zoom = target.third,
-                    widthPx = canvasSize.width.toFloat(),
-                    heightPx = canvasSize.height.toFloat()
-                )
-                fitted = true
-            }
+    LaunchedEffect(state.geopackage.value, canvasSize.width, canvasSize.height) {
+        val ds = state.geopackage.value
+        if (ds != null) {
+            val bbox = ds.getBoundingBox("LNDARE")
+
+            val target = computeFitViewport(
+                bbox.minLongitude, bbox.minLatitude, bbox.maxLongitude, bbox.maxLatitude,
+                canvasSize.width.toFloat(), canvasSize.height.toFloat(),
+                paddingPx = 24f
+            )
+            state.viewport.value = state.viewport.value.copy(
+                centerLon = target.first,
+                centerLat = target.second,
+                zoom = target.third,
+                widthPx = canvasSize.width.toFloat(),
+                heightPx = canvasSize.height.toFloat()
+            )
+            fitted = true
         }
     }
 
@@ -186,18 +180,11 @@ fun ChartView(modifier: Modifier = Modifier) {
     ) {
         val size: IntSize = IntSize(size.width.toInt(), size.height.toInt())
         val vp = state.viewport.value.copy(widthPx = size.width.toFloat(), heightPx = size.height.toFloat())
-        // Query indices to get only visible features
-        val idx = state.indices.value
-        val (minLon, minLat) = vp.screenToGeo(0f, vp.heightPx)
-        val (maxLon, maxLat) = vp.screenToGeo(vp.widthPx, 0f)
-        val intersecting = state.collections.value.map { fc ->
-            val layer = idx[fc.name.orEmpty()]
-            if (layer != null) {
-                val feats = layer.query(minLon.coerceAtMost(maxLon), minLat.coerceAtMost(maxLat), maxLon.coerceAtLeast(minLon), maxLat.coerceAtLeast(minLat))
-                FeatureCollection(type = fc.type, name = fc.name, crs = fc.crs, features = feats)
-            } else fc
+
+        val geopackage = state.geopackage.value
+        if (geopackage!= null) {
+            state.renderer.render(this, vp, geopackage, textMeasurer)
         }
-        state.renderer.render(this, vp, intersecting, textMeasurer)
 
     }
 

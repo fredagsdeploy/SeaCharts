@@ -110,41 +110,9 @@ data class Viewport(
     }
 }
 
-// Compute geographic bounds of collections
-fun computeBounds(collections: List<FeatureCollection>): Quadruple<Double, Double, Double, Double>? {
-    var minLon = Double.POSITIVE_INFINITY
-    var minLat = Double.POSITIVE_INFINITY
-    var maxLon = Double.NEGATIVE_INFINITY
-    var maxLat = Double.NEGATIVE_INFINITY
-
-    fun update(lon: Double, lat: Double) {
-        if (lon < minLon) minLon = lon
-        if (lat < minLat) minLat = lat
-        if (lon > maxLon) maxLon = lon
-        if (lat > maxLat) maxLat = lat
-    }
-
-    collections.forEach { fc ->
-        fc.features.forEach { f ->
-            when (val g = f.geometry) {
-                is Point -> update(g.coordinates[0], g.coordinates[1])
-                is MultiPoint -> g.coordinates.forEach { c -> update(c[0], c[1]) }
-                is LineString -> g.coordinates.forEach { c -> update(c[0], c[1]) }
-                is MultiLineString -> g.coordinates.flatten().forEach { c -> update(c[0], c[1]) }
-                is Polygon -> g.coordinates.forEach { ring -> ring.forEach { c -> update(c[0], c[1]) } }
-                is MultiPolygon -> g.coordinates.flatten().forEach { ring -> ring.forEach { c -> update(c[0], c[1]) } }
-                null -> {}
-            }
-        }
-    }
-
-    if (minLon.isFinite() && minLat.isFinite() && maxLon.isFinite() && maxLat.isFinite()) {
-        return Quadruple(minLon, minLat, maxLon, maxLat)
-    }
-    return null
-}
 
 data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+data class Triple<A, B, C>(val first: A, val second: B, val third: C)
 
 // Compute center and zoom to fit bbox with padding
 fun computeFitViewport(
