@@ -65,7 +65,7 @@ actual class SimpleRenderer actual constructor(
             val scale = viewport.scaleDenominator()
 
             val depareToDraw = mutableListOf<DepareGeom>()
-            val depareRows = queryByBoundingBox(dataSource, "DEPARE", bbox)
+            val depareRows = queryByBoundingBox(dataSource, "DEPARE", bbox, scale)
             Log.d(TAG, "DEPARE rows=${depareRows.size} bbox=[${bbox.minLongitude},${bbox.minLatitude},${bbox.maxLongitude},${bbox.maxLatitude}]")
             depareRows.forEach { deparea ->
                 val map = deparea.toContentValues()
@@ -99,7 +99,7 @@ actual class SimpleRenderer actual constructor(
                 }
             }
 
-            val landRows = queryByBoundingBox(dataSource, "LNDARE", bbox)
+            val landRows = queryByBoundingBox(dataSource, "LNDARE", bbox, scale)
             Log.d(TAG, "LNDARE rows=${landRows.size}")
             landRows.forEach { landArea ->
                 val geom = landArea.geometryValue
@@ -149,7 +149,7 @@ actual class SimpleRenderer actual constructor(
 
 
             if (scale <= allDetailScaleMax) {
-                val coastRows = queryByBoundingBox(dataSource, "COALNE", bbox)
+                val coastRows = queryByBoundingBox(dataSource, "COALNE", bbox, scale)
                 Log.d(TAG, "COALNE rows=${coastRows.size}")
                 coastRows.forEach { coastLine ->
                     val line = coastLine.geometryValue
@@ -216,16 +216,14 @@ actual class SimpleRenderer actual constructor(
                         }
             */
 
-            val buoyRows = queryByBoundingBox(dataSource, "BOYLAT", bbox)
+            val buoyRows = queryByBoundingBox(dataSource, "BOYLAT", bbox, scale)
             Log.d(TAG, "BOYLAT rows=${buoyRows.size}")
             buoyRows.forEach { buoy ->
                 val geom = buoy.getGeometryValue()
                 val map = buoy.toContentValues()
-                val visible = Lod.isVisible(map, scale)
                 val (smin, smax) = parseScales(map)
                 val sminNorm = smin?.let { if (it >= 100000) it / 10 else it }
-                Log.d(TAG, "BOYLAT SCAMIN=$smin (norm=$sminNorm) SCAMAX=$smax visible=$visible scale=${formatScaleDenominator(scale)}")
-                if (!visible) return@forEach
+                Log.d(TAG, "BOYLAT SCAMIN=$smin (norm=$sminNorm) SCAMAX=$smax")
                 val color =  when (map.getAsString("CATLAM")) {
                     // IALA A: 1=Port (red), 2=Starboard (green)
                     "1" -> palette.buoyRed

@@ -13,23 +13,6 @@ object Lod {
         }
     }
 
-
-    // SCAMIN: minimum scale denominator at which the feature is shown
-    // Visible when currentScaleDenominator <= SCAMIN (zoomed in enough)
-    // SCAMAX: maximum scale denominator at which the feature is shown
-    // Visible when currentScaleDenominator >= SCAMAX (not too zoomed in)
-    fun isVisible(properties: ContentValues, currentScaleDenominator: Double): Boolean {
-        val scamin = parseInt(properties["SCAMIN"])
-        val scamax = parseInt(properties["SCAMAX"])
-
-        // Hide when zoomed out beyond SCAMIN
-        if (scamin != null && currentScaleDenominator >= scamin) return false
-        // Hide when zoomed in closer than SCAMAX
-        if (scamax != null && currentScaleDenominator <= scamax) return false
-
-        return true
-    }
-
     /**
      * Compute an angular epsilon (degrees) for Douglas–Peucker based on viewport scale and a pixel tolerance.
      * Smaller scale denominators (more zoomed-in, e.g., ~1:500) yield smaller epsilon for higher detail.

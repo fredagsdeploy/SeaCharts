@@ -35,4 +35,21 @@ fun queryByBoundingBox(
     return rows
 }
 
+fun queryByBoundingBox(
+    geoPackage: GeoPackage,
+    table: String,
+    bbox: BoundingBox,
+    currentScaleDenominator: Double
+): List<FeatureRow> {
+    val indexManager = FeatureIndexProvider.get(geoPackage, table)
+    // Visible if (SCAMIN is null or current < SCAMIN) and (SCAMAX is null or current > SCAMAX)
+    val where = "(SCAMIN IS NULL OR ? < SCAMIN) AND (SCAMAX IS NULL OR ? > SCAMAX)"
+    val args = arrayOf(currentScaleDenominator.toString(), currentScaleDenominator.toString())
+    val results = indexManager.query(bbox, where, args)
+    val rows = mutableListOf<FeatureRow>()
+    for (row in results) rows.add(row)
+    results.close()
+    return rows
+}
+
 
