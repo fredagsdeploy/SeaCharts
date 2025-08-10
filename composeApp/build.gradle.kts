@@ -30,7 +30,7 @@ kotlin {
         androidMain.dependencies {
             implementation(compose.preview)
             implementation(libs.androidx.activity.compose)
-            implementation("mil.nga.geopackage:geopackage-android:6.7.4")
+            implementation(libs.geopackage.android)
         }
         commonMain.dependencies {
             implementation(compose.runtime)
@@ -48,8 +48,8 @@ kotlin {
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)
             implementation(libs.kotlinx.coroutinesSwing)
-            implementation("mil.nga.geopackage:geopackage:6.6.5")
-            implementation("org.xerial:sqlite-jdbc:3.46.0.1")
+            implementation(libs.geopackage)
+            implementation(libs.sqlite.jdbc)
         }
     }
 }
