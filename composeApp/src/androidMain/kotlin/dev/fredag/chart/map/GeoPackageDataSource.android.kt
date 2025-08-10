@@ -2,6 +2,7 @@ package dev.fredag.chart.map
 
 import android.content.Context
 import mil.nga.geopackage.GeoPackage
+import mil.nga.geopackage.features.index.FeatureIndexManager
 import java.io.File
 import mil.nga.geopackage.GeoPackageCore
 import mil.nga.geopackage.GeoPackageFactory
@@ -23,4 +24,10 @@ actual suspend fun openGeoPackage(resourcePath: String): GeoPackage {
         manager.importGeoPackage(cacheFile)
     }
     return manager.open(dbName)
+}
+
+actual fun ensureIndexed(geoPackage: GeoPackage, table: String) {
+    val dao = geoPackage.getFeatureDao(table)
+    val fim = FeatureIndexManager(appContext, geoPackage, dao)
+    if (!fim.isIndexed) fim.index()
 }

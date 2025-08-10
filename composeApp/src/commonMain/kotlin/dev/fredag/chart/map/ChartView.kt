@@ -74,7 +74,18 @@ fun ChartView(modifier: Modifier = Modifier) {
 
             println(ds.featureTables)
 
-            fitted = false
+            // Try restore saved viewport
+            loadSavedViewport()?.let { sv ->
+                state.viewport.value = state.viewport.value.copy(
+                    centerLon = sv.centerLon,
+                    centerLat = sv.centerLat,
+                    zoom = sv.zoom
+                )
+                fitted = true
+            }
+            if (!fitted) {
+                fitted = false
+            }
         }
     }
 
@@ -82,21 +93,28 @@ fun ChartView(modifier: Modifier = Modifier) {
     LaunchedEffect(state.geopackage.value, canvasSize.width, canvasSize.height) {
         val ds = state.geopackage.value
         if (ds != null) {
-            val bbox = ds.getBoundingBox("LNDARE")
+            if (!fitted) {
+                val bbox = ds.getBoundingBox("LNDARE")
 
-            val target = computeFitViewport(
-                bbox.minLongitude, bbox.minLatitude, bbox.maxLongitude, bbox.maxLatitude,
-                canvasSize.width.toFloat(), canvasSize.height.toFloat(),
-                paddingPx = 24f
-            )
-            state.viewport.value = state.viewport.value.copy(
-                centerLon = target.first,
-                centerLat = target.second,
-                zoom = target.third,
-                widthPx = canvasSize.width.toFloat(),
-                heightPx = canvasSize.height.toFloat()
-            )
-            fitted = true
+                val target = computeFitViewport(
+                    bbox.minLongitude, bbox.minLatitude, bbox.maxLongitude, bbox.maxLatitude,
+                    canvasSize.width.toFloat(), canvasSize.height.toFloat(),
+                    paddingPx = 24f
+                )
+                state.viewport.value = state.viewport.value.copy(
+                    centerLon = target.first,
+                    centerLat = target.second,
+                    zoom = target.third,
+                    widthPx = canvasSize.width.toFloat(),
+                    heightPx = canvasSize.height.toFloat()
+                )
+                fitted = true
+            } else {
+                state.viewport.value = state.viewport.value.copy(
+                    widthPx = canvasSize.width.toFloat(),
+                    heightPx = canvasSize.height.toFloat()
+                )
+            }
         }
     }
 
@@ -126,11 +144,9 @@ fun ChartView(modifier: Modifier = Modifier) {
             val newCenterLon = WebMercatorProjection.worldXToLongitude(centerWorldX, newZoom)
             val newCenterLat = WebMercatorProjection.worldYToLatitude(centerWorldY, newZoom)
 
-            state.viewport.value = current.copy(
-                centerLon = newCenterLon,
-                centerLat = newCenterLat,
-                zoom = newZoom
-            )
+            val updated = current.copy(centerLon = newCenterLon, centerLat = newCenterLat, zoom = newZoom)
+            state.viewport.value = updated
+            saveViewport(updated.centerLon, updated.centerLat, updated.zoom)
         }
     }
         .pointerInput("scroll") {
@@ -151,11 +167,13 @@ fun ChartView(modifier: Modifier = Modifier) {
                         val worldYAfter = worldYBefore * ratio
                         val centerWorldX = worldXAfter - (mousePos.x - vp.widthPx / 2.0f)
                         val centerWorldY = worldYAfter - (mousePos.y - vp.heightPx / 2.0f)
-                        state.viewport.value = current.copy(
+                        val updated = current.copy(
                             centerLon = WebMercatorProjection.worldXToLongitude(centerWorldX, newZoom),
                             centerLat = WebMercatorProjection.worldYToLatitude(centerWorldY, newZoom),
                             zoom = newZoom
                         )
+                        state.viewport.value = updated
+                        saveViewport(updated.centerLon, updated.centerLat, updated.zoom)
                     }
                 }
             }
@@ -172,11 +190,13 @@ fun ChartView(modifier: Modifier = Modifier) {
                 val worldYAfter = worldYBefore * ratio
                 val centerWorldX = worldXAfter - (offset.x - vp.widthPx / 2.0f)
                 val centerWorldY = worldYAfter - (offset.y - vp.heightPx / 2.0f)
-                state.viewport.value = current.copy(
+                val updated = current.copy(
                     centerLon = WebMercatorProjection.worldXToLongitude(centerWorldX, newZoom),
                     centerLat = WebMercatorProjection.worldYToLatitude(centerWorldY, newZoom),
                     zoom = newZoom
                 )
+                state.viewport.value = updated
+                saveViewport(updated.centerLon, updated.centerLat, updated.zoom)
             })
         }
     ) {

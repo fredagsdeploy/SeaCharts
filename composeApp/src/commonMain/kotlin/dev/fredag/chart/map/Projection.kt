@@ -73,6 +73,13 @@ data class Viewport(
     var heightPx: Float,
     val projection: Projection = WebMercatorProjection,
 ) {
+    companion object {
+        // OGC standard nominal pixel size
+        private const val OGC_PIXEL_SIZE_METERS: Double = 0.00028
+        // Calibration factor to align displayed scale with chart SCAMIN values
+        // Some datasets appear ~10x larger denominators; adjust here to match chart scales
+        private const val SCALE_CALIBRATION_FACTOR: Double = 10.0
+    }
     private fun centerWorldXY(): Pair<Double, Double> =
         projection.toWorldXY(centerLon, centerLat, zoom)
 
@@ -104,16 +111,21 @@ data class Viewport(
 
     // Approximate scale denominator for current zoom and center latitude
     // Based on Web Mercator meters-per-pixel and OGC pixel size (0.28 mm)
+    // Multiplied by a calibration factor to better match chart SCAMIN values
     fun scaleDenominator(): Double {
         val metersPerPixelAtEquator = 156543.03392804097
         val mpp = metersPerPixelAtEquator * cos(centerLat * PI / 180.0) / 2.0.pow(zoom)
-        return mpp / 0.00028
+        val base = mpp / OGC_PIXEL_SIZE_METERS
+        return base * SCALE_CALIBRATION_FACTOR
     }
 
     fun boundingBox(): BoundingBox {
-        val (minLon, minLat) = screenToGeo(0f, 0f)
-        val (maxLon, maxLat) = screenToGeo(widthPx, heightPx)
-
+        val (lon1, lat1) = screenToGeo(0f, 0f)
+        val (lon2, lat2) = screenToGeo(widthPx, heightPx)
+        val minLon = kotlin.math.min(lon1, lon2)
+        val maxLon = kotlin.math.max(lon1, lon2)
+        val minLat = kotlin.math.min(lat1, lat2)
+        val maxLat = kotlin.math.max(lat1, lat2)
         return BoundingBox(minLon, minLat, maxLon, maxLat)
     }
 }

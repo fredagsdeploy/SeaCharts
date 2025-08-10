@@ -1,6 +1,7 @@
 package dev.fredag.chart.map
 
 import android.content.ContentValues
+import android.util.Log
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -9,6 +10,10 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import mil.nga.geopackage.GeoPackage
 import mil.nga.sf.Geometry
+import java.text.DecimalFormat
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.pow
 
 data class DepareGeom(val meanDepth: Double, val color: Color, val geom: Geometry)
 
@@ -18,6 +23,28 @@ actual class SimpleRenderer actual constructor(
 ) {
 
     val allDetailScaleMax = 9000.0
+    private val TAG = "SeaCharts"
+
+    private fun formatScaleDenominator(scaleDenominator: Double): String {
+        val df = DecimalFormat("#,###")
+        val rounded = kotlin.math.round(scaleDenominator).toLong()
+        return "1:" + df.format(rounded)
+    }
+
+    private fun debugScaleStrings(viewport: Viewport): Pair<String, String> {
+        val zoom = viewport.zoom
+        val mppEq = 156543.03392804097 / (2.0).pow(zoom)
+        val denomEq = mppEq / 0.00028
+        val mppLat = mppEq * cos(viewport.centerLat * PI / 180.0)
+        val denomLat = mppLat / 0.00028
+        return formatScaleDenominator(denomEq) to formatScaleDenominator(denomLat)
+    }
+
+    private fun parseScales(props: ContentValues): Pair<Int?, Int?> {
+        val smin = props.getAsString("SCAMIN")?.toIntOrNull()
+        val smax = props.getAsString("SCAMAX")?.toIntOrNull()
+        return smin to smax
+    }
 
     actual fun render(
         drawScope: DrawScope,
@@ -26,7 +53,9 @@ actual class SimpleRenderer actual constructor(
         text: androidx.compose.ui.text.TextMeasurer
     ) {
 
-        val bbox = viewport.boundingBox()
+            val bbox = viewport.boundingBox()
+            // Index managers are cached; first query builds them lazily
+        val epsilon = Lod.epsilonForViewport(viewport, pixelTolerance = 1.0)
         // Z-order: water background -> polygons (caution etc.) -> lines (coastline) -> points (buoys, beacons)
 
 
@@ -36,21 +65,17 @@ actual class SimpleRenderer actual constructor(
             val scale = viewport.scaleDenominator()
 
             val depareToDraw = mutableListOf<DepareGeom>()
-
-            val dao = dataSource.getFeatureDao("DEPARE")
-
-            if (false) {
-                dao.queryForAll().forEach { deparea ->
-                    val map = deparea.toContentValues()
-                    val col = depthFillColor(map)
-                    val mean = depthMean(map)
-                    depareToDraw += DepareGeom(mean, col, deparea.geometryValue)
-                }
+            val depareRows = queryByBoundingBox(dataSource, "DEPARE", bbox)
+            Log.d(TAG, "DEPARE rows=${depareRows.size} bbox=[${bbox.minLongitude},${bbox.minLatitude},${bbox.maxLongitude},${bbox.maxLatitude}]")
+            depareRows.forEach { deparea ->
+                val map = deparea.toContentValues()
+                val col = depthFillColor(map)
+                val mean = depthMean(map)
+                depareToDraw += DepareGeom(mean, col, deparea.geometryValue)
             }
 
             // Paint DEPARE deepest -> shallowest to ensure shallow overlays deep
             depareToDraw.sortedByDescending { it.meanDepth }.forEach { item ->
-                val path = Path()
                 when (item.geom) {
                     is mil.nga.sf.Polygon -> {
                         item.geom.rings.forEach { ring ->
@@ -72,12 +97,11 @@ actual class SimpleRenderer actual constructor(
                         assert(false)
                     }
                 }
-
-                path.close()
-                drawPath(path = path, color = Color.Black, style = Fill)
             }
 
-            dataSource.getFeatureDao("LNDARE").queryForAll().forEach { landArea ->
+            val landRows = queryByBoundingBox(dataSource, "LNDARE", bbox)
+            Log.d(TAG, "LNDARE rows=${landRows.size}")
+            landRows.forEach { landArea ->
                 val geom = landArea.geometryValue
 
                 when (geom) {
@@ -86,7 +110,7 @@ actual class SimpleRenderer actual constructor(
                             return@forEach
                         }
                         val (sx, sy) = viewport.geoToScreen(geom.x, geom.y)
-                        drawCircle(radius = 4f, center = Offset(sx, sy), color = palette.landArea, style = Fill)
+                        drawCircle(radius = 4f, center = Offset(sx, sy), color = palette.black, style = Fill)
                     }
                     is mil.nga.sf.Polygon -> {
                         geom.rings.forEach { ring ->
@@ -94,8 +118,9 @@ actual class SimpleRenderer actual constructor(
                             if (len < 20 && scale > allDetailScaleMax) {
                                     return@forEach
                             }
-                            val points = if (len > 1000 && scale > allDetailScaleMax) {
-                                douglasPeucker(ring.points, 0.009)
+                            val points = if (len > 200) {
+                                // Derive epsilon from current viewport so at ~1:500 we preserve more detail
+                                douglasPeucker(ring.points, epsilon)
                             } else {
                                 ring.points
                             }
@@ -119,11 +144,14 @@ actual class SimpleRenderer actual constructor(
                 }
             }
 
-            println("scale: $scale")
+            val (eqScaleStr, latScaleStr) = debugScaleStrings(viewport)
+            Log.d(TAG, "scale=${formatScaleDenominator(scale)} (eq=$eqScaleStr, lat=$latScaleStr) epsilon=$epsilon zoom=${viewport.zoom}")
 
 
             if (scale <= allDetailScaleMax) {
-                dataSource.getFeatureDao("COALNE").queryForAll().forEach { coastLine ->
+                val coastRows = queryByBoundingBox(dataSource, "COALNE", bbox)
+                Log.d(TAG, "COALNE rows=${coastRows.size}")
+                coastRows.forEach { coastLine ->
                     val line = coastLine.geometryValue
                     val map = coastLine.toContentValues()
                     val color = palette.coastline
@@ -188,9 +216,16 @@ actual class SimpleRenderer actual constructor(
                         }
             */
 
-            dataSource.getFeatureDao("BOYLAT").queryForAll().forEach { buoy ->
+            val buoyRows = queryByBoundingBox(dataSource, "BOYLAT", bbox)
+            Log.d(TAG, "BOYLAT rows=${buoyRows.size}")
+            buoyRows.forEach { buoy ->
                 val geom = buoy.getGeometryValue()
                 val map = buoy.toContentValues()
+                val visible = Lod.isVisible(map, scale)
+                val (smin, smax) = parseScales(map)
+                val sminNorm = smin?.let { if (it >= 100000) it / 10 else it }
+                Log.d(TAG, "BOYLAT SCAMIN=$smin (norm=$sminNorm) SCAMAX=$smax visible=$visible scale=${formatScaleDenominator(scale)}")
+                if (!visible) return@forEach
                 val color =  when (map.getAsString("CATLAM")) {
                     // IALA A: 1=Port (red), 2=Starboard (green)
                     "1" -> palette.buoyRed
@@ -376,12 +411,11 @@ actual class SimpleRenderer actual constructor(
         val drval1 = firstString(feature["DRVAL1"])?.toDoubleOrNull()
         val drval2 = firstString(feature["DRVAL2"])?.toDoubleOrNull()
         val lower = drval1 ?: 0.0
-        val upper = drval2 ?: lower
-        val mean = (lower + upper) / 2.0
+        
         return when {
-            mean <= shallow -> palette.depthShallow
-            mean <= safety -> palette.depthSafe
-            mean <= deep -> palette.depthDeeper
+            lower <= shallow -> palette.depthShallow
+            lower <= safety -> palette.depthSafe
+            lower <= deep -> palette.depthDeeper
             else -> palette.depthDeepest
         }
     }

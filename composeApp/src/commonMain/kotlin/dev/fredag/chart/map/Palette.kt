@@ -17,6 +17,7 @@ data class Palette(
     val pipelineBrown: Color,
     val topmark: Color,
     val trackBlack: Color,
+    val black: Color,
     // Depth area colors (approximate S-52 day palette)
     // Per S-52 (Ed. 6.1.1) logical bands relative to user contours:
     // shallow water (shoal): 0 .. shallowContour
@@ -32,7 +33,7 @@ data class Palette(
 object S52DayPalette {
     // S-52-inspired day palette (approximate hexes)
     val value = Palette(
-        waterArea = Color(0xFFCFE8FF),   // light water blue
+        waterArea = Color(0xFFFFFFFF),   // light water blue
         coastline = Color(0xFF1E4F8A),   // deep coastline blue
         landArea = Color(0xFFFFF7D6),    // light land tint (paper-like)
         cautionArea = Color(0x66FFD200), // translucent amber
@@ -46,9 +47,10 @@ object S52DayPalette {
         pipelineBrown = Color(0xFF8B4513),
         topmark = Color(0xFF111111),
         trackBlack = Color(0xFF000000),
+        black = Color(0xFF000000),
         // Inverted scale: shallower = darker blue, deepest = white
-        depthShallow = Color(0xFF3D8AD8), // darkest for shallow
-        depthSafe    = Color(0xFF86C4FF), // dark-mid
+        depthShallow = Color(0xFFC8E9FA), // darkest for shallow
+        depthSafe    = Color(0xFFE7F5FD), // dark-mid
         depthDeeper  = Color(0xFFFFFFFF), // light-mid
         depthDeepest = Color(0xFFFFFFFF), // deepest = white
     )
