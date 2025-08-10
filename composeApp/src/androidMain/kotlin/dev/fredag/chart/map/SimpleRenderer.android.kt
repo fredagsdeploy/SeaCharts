@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -181,6 +182,33 @@ actual class SimpleRenderer actual constructor(
             }
 
             // Lines
+
+
+            val recommendedTracks = queryByBoundingBox(dataSource, "RECTRC", bbox, scale)
+
+            recommendedTracks.forEach { track ->
+                val line = track.geometryValue
+                when (line) {
+                    is mil.nga.sf.LineString -> {
+                        val lines = line.points
+                        val path = Path()
+                        lines.firstOrNull()?.let { coord ->
+                            val (sx, sy) = viewport.geoToScreen(coord.x, coord.y)
+                            path.moveTo(sx, sy)
+                        }
+                        lines.drop(1).forEach { coord ->
+                            val (sx, sy) = viewport.geoToScreen(coord.x, coord.y)
+                            path.lineTo(sx, sy)
+                        }
+                        drawPath(path = path, color = palette.trackBlack, style = Stroke(width = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f))))
+                    }
+                    else -> {
+                        println(line.geometryType)
+                        assert(false)
+                    }
+                }
+            }
+
             /*
                         collections.forEach { fc ->
                             fc.features.forEach { feature ->
@@ -221,9 +249,7 @@ actual class SimpleRenderer actual constructor(
             buoyRows.forEach { buoy ->
                 val geom = buoy.getGeometryValue()
                 val map = buoy.toContentValues()
-                val (smin, smax) = parseScales(map)
-                val sminNorm = smin?.let { if (it >= 100000) it / 10 else it }
-                Log.d(TAG, "BOYLAT SCAMIN=$smin (norm=$sminNorm) SCAMAX=$smax")
+
                 val color =  when (map.getAsString("CATLAM")) {
                     // IALA A: 1=Port (red), 2=Starboard (green)
                     "1" -> palette.buoyRed
